@@ -1,0 +1,150 @@
+%% PhotoManager 缩略图内存优化 — 类图
+%% GUI: ImageModel + ThumbnailDelegate + ThumbnailGrid + ThumbnailAsyncLoader
+%% WebUI: ThumbRangeManager
+
+classDiagram
+    direction TB
+
+    %% ── 数据结构 ──
+    class RowEntry {
+        +row_type: Literal["image", "header"]
+        +record_idx: int | None
+        +header_text: str | None
+    }
+
+    class ImageRecord {
+        +id: int | None
+        +path: str
+        +filename: str
+        +file_hash: str | None
+        +file_size: int
+        +shoot_time: str | None
+        +dominant_color: str | None
+        +histogram_type: str | None
+        +is_favorite: bool
+    }
+
+    %% ── GUI Model ──
+    class ImageModel {
+        -_records: list[ImageRecord]
+        -_row_entries: list[RowEntry]
+        -_pixmap_cache: dict[int, QPixmap]
+        -_pending_rows: set[int]
+        -_selected_ids: set[int]
+        -_columns: int
+        -_thumb_gen: ThumbnailGenerator
+        -_async_loader: ThumbnailAsyncLoader
+
+        +rowCount(parent) int
+        +data(index, role) Any
+        +flags(index) Qt.ItemFlags
+        +set_records(records: list[ImageRecord]) void
+        +set_grouped_records(groups: dict[str, list[ImageRecord]]) void
+        +set_columns(columns: int) void
+        +set_thumbnail_generator(gen) void
+        +set_async_loader(loader) void
+        +row_to_record_idx(row: int) int | None
+        +record_idx_to_row(idx: int) int
+        +get_record(row: int) ImageRecord | None
+        +update_visible_range(first_row: int, last_row: int) void
+        +set_pixmap(row: int, pixmap: QPixmap) void
+        +clear_pixmap(row: int) void
+        +set_selected(ids: set[int]) void
+        +get_selected() set[int]
+        +select_all() void
+        +clear_selection() void
+        +on_thumbnail_ready(row: int, cache_path: str) void
+    }
+
+    %% ── GUI Delegate ──
+    class ThumbnailDelegate {
+        -_loading_angle: int
+        -_loading_timer: QTimer
+
+        +paint(painter, option, index) void
+        +sizeHint(option, index) QSize
+        +editorEvent(event, model, option, index) bool
+        -_paint_image(painter, option, index) void
+        -_paint_header(painter, option, index) void
+        -_paint_placeholder(painter, option) void
+        -_paint_selection(painter, option) void
+    }
+
+    %% ── GUI ThumbnailGrid (重构后) ──
+    class ThumbnailGrid {
+        +image_selected: pyqtSignal(int)
+        +images_selected: pyqtSignal(list)
+        +image_double_clicked: pyqtSignal(str)
+        +showcase_context_requested: pyqtSignal(int)
+        +tag_context_requested: pyqtSignal(int)
+        +delete_index_requested: pyqtSignal(int)
+        +batch_tag_requested: pyqtSignal(list)
+        +batch_delete_requested: pyqtSignal(list)
+        +open_folder_requested: pyqtSignal(str)
+        +open_with_requested: pyqtSignal(str)
+        +view_histogram_requested: pyqtSignal(int)
+        +view_color_requested: pyqtSignal(int)
+
+        -_model: ImageModel
+        -_delegate: ThumbnailDelegate
+        -_list_view: QListView
+        -_anchor_row: int
+
+        +load_images(records: list[ImageRecord]) void
+        +load_grouped_images(groups: dict[str, list[ImageRecord]]) void
+        +clear() void
+        +select_all() void
+        +set_thumbnail_generator(gen) void
+        +set_thumbnail_async_loader(loader) void
+        -_setup_ui() void
+        -_on_scroll_changed() void
+        -_on_index_clicked(index) void
+        -_on_index_double_clicked(index) void
+        -_on_context_menu(global_pos) void
+        -_on_thumbnail_ready(row, cache_path) void
+        -_on_batch_finished() void
+        -_recalculate_columns() void
+        -_show_context_menu(image_id, global_pos) void
+    }
+
+    %% ── AsyncLoader (微调) ──
+    class ThumbnailAsyncLoader {
+        +thumbnail_ready: pyqtSignal(int, str)
+        +batch_finished: pyqtSignal()
+        -_items: list[tuple[int, str, str]]
+        -_is_cancelled: bool
+
+        +submit(items: list, row_indices: list) void
+        +run() void
+        +cancel() void
+    }
+
+    %% ── WebUI ThumbRangeManager ──
+    class ThumbRangeManager {
+        +currentPage: number
+        +pageSize: number
+        +preloadRange: number
+        +totalPages: number
+        -_pageImageIds: Map<number, number[]>
+        -_activeThumbIds: Set<number>
+        +PLACEHOLDER_GIF: string
+
+        +init(pageSize, preloadRange) void
+        +registerPage(page, imageIds) void
+        +setTotalPages(total) void
+        +setCurrentPage(page) void
+        +getActiveThumbIds() Set<number>
+        +preloadAdjacent() void
+        +cleanup() void
+        +restoreSrc(imgElement, imageId) void
+        +onPageChanged(page) void
+    }
+
+    %% ── 关系 ──
+    ImageModel --> RowEntry : 持有 list[RowEntry]
+    RowEntry --> ImageRecord : record_idx 索引
+    ImageModel --> ThumbnailAsyncLoader : 持有引用，接收回调
+    ThumbnailGrid --> ImageModel : 持有
+    ThumbnailGrid --> ThumbnailDelegate : 持有
+    ThumbnailGrid --> ThumbnailAsyncLoader : 通过 Model 间接持有
+    ThumbnailDelegate --> ImageModel : 通过 index 读取 data()

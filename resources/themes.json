@@ -1,0 +1,85 @@
+{
+  "default": "white",
+  "themes": {
+    "gray": {
+      "name": "灰",
+      "window_bg": "#b2bbbe",
+      "sidebar_bg": "#a8b1b4",
+      "content_bg": "#c7d0d3",
+      "accent_color": "#5a6164",
+      "text_color": "#3a4042",
+      "progress_bar": "#d4dee1",
+      "text_secondary": "#5a6164"
+    },
+    "pink": {
+      "name": "粉",
+      "window_bg": "#ffdee5",
+      "sidebar_bg": "#f5d0d8",
+      "content_bg": "#fff0f3",
+      "accent_color": "#d63384",
+      "text_color": "#6b1f3a",
+      "progress_bar": "#855159",
+      "text_secondary": "#855159"
+    },
+    "blue": {
+      "name": "蓝",
+      "window_bg": "#caedff",
+      "sidebar_bg": "#b0dcf5",
+      "content_bg": "#e5f5ff",
+      "accent_color": "#0066cc",
+      "text_color": "#0d3b5c",
+      "progress_bar": "#36556b",
+      "text_secondary": "#36556b"
+    },
+    "yellow": {
+      "name": "黄",
+      "window_bg": "#ffe9a2",
+      "sidebar_bg": "#f5d97a",
+      "content_bg": "#fff5cc",
+      "accent_color": "#b8860b",
+      "text_color": "#5c4400",
+      "progress_bar": "#735603",
+      "text_secondary": "#735603"
+    },
+    "dai": {
+      "name": "黛",
+      "window_bg": "#a5aeb3",
+      "sidebar_bg": "#6a747a",
+      "content_bg": "#c5cdd2",
+      "accent_color": "#4a5560",
+      "text_color": "#2a3038",
+      "progress_bar": "#aca3a7",
+      "text_secondary": "#dfe8ed"
+    },
+    "ru": {
+      "name": "乳",
+      "window_bg": "#ffeafa",
+      "sidebar_bg": "#f0d8ea",
+      "content_bg": "#fff5fc",
+      "accent_color": "#9c27b0",
+      "text_color": "#4a1a3a",
+      "progress_bar": "#a3bec6",
+      "text_secondary": "#a3bec6"
+    },
+    "yuan": {
+      "name": "原",
+      "window_bg": "#cdad9d",
+      "sidebar_bg": "#b89a8a",
+      "content_bg": "#e0cdbc",
+      "accent_color": "#6d4c41",
+      "text_color": "#3e2723",
+      "progress_bar": "#c0e5d5",
+      "text_secondary": "#7c7a97"
+    },
+    "white": {
+      "name": "白",
+      "window_bg": "#FFFFFF",
+      "sidebar_bg": "#F5F7FA",
+      "content_bg": "#FFFFFF",
+      "accent_color": "#22C55E",
+      "text_color": "#1F2937",
+      "progress_bar": "#E5F5FF",
+      "text_secondary": "#6B7280"
+    }
+  }
+}

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhotoManager v3.1</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<div id="app">
+  <header class="header">
+    <div class="header-left"><span class="logo">PhotoManager</span></div>
+    <div class="header-center">
+      <input type="text" id="search-input" placeholder="搜索图片..." class="search-box">
+      <select id="sort-select" class="sort-select">
+        <option value="shoot_time_desc">拍摄时间 ↓</option>
+        <option value="shoot_time_asc">拍摄时间 ↑</option>
+        <option value="file_size_desc">文件大小 ↓</option>
+        <option value="filename">文件名</option>
+      </select>
+    </div>
+    <div class="header-right">
+      <div class="dropdown">
+        <button class="btn btn-primary dropdown-toggle" data-dropdown="tools-menu">工具 ▼</button>
+        <div class="dropdown-menu" id="tools-menu">
+          <a onclick="app.showScanDialog()">📁 扫描目录</a>
+          <a onclick="app.reclassify()">🎨 重新分类(颜色+直方图)</a>
+          <a onclick="app.generateHistogram()">📊 生成直方图分类</a>
+          <a onclick="app.generateColor()">🎯 生成颜色分类</a>
+          <a onclick="app.checkClassification()">🔍 检测分类状态</a>
+          <a onclick="app.fixMissingTime()">🕐 修复缺失时间</a>
+          <div class="dropdown-divider"></div>
+          <a onclick="app.autoTag()">🏷️ 自动打标</a>
+          <a onclick="app.parseGPS()">📍 解析GPS地理位置</a>
+          <a onclick="app.showMap()">🗺️ 地图视图</a>
+          <div class="dropdown-divider"></div>
+          <a onclick="app.relink()">🔗 重链缺失文件</a>
+          <a onclick="app.showMissing()">⚠️ 查看缺失文件</a>
+          <a onclick="app.showDuplicates()">🔄 检测重复照片</a>
+          <a onclick="app.regenerateThumbs()">🖼️ 重新生成缩略图</a>
+          <a onclick="app.clearCache()">🗑️ 清空缩略图缓存</a>
+        </div>
+      </div>
+      <button class="btn" onclick="app.showSettings()">⚙</button>
+    </div>
+  </header>
+
+  <div class="main-body">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-section">
+        <div class="nav-item active" onclick="app.loadAll()">所有图片 (<span id="total-count">0</span>)</div>
+        <div class="nav-item" onclick="app.loadFavorites()">❤ 喜爱</div>
+        <div class="nav-item" onclick="app.loadUntagged()">❓ 未标注</div>
+        <div class="nav-item" onclick="app.showMissing()">⚠️ 缺失文件</div>
+        <div class="nav-item" onclick="app.showDuplicates()">🔄 重复照片</div>
+      </div>
+      <div class="sidebar-section">
+        <div class="section-title" onclick="app.toggleSection(this)">▼ 标签</div>
+        <div class="section-body" id="tags-list"></div>
+      </div>
+      <div class="sidebar-section">
+        <div class="section-title" onclick="app.toggleSection(this)">▼ 颜色分类</div>
+        <div class="section-body" id="color-list"></div>
+      </div>
+      <div class="sidebar-section">
+        <div class="section-title" onclick="app.toggleSection(this)">▼ 直方图分类</div>
+        <div class="section-body" id="histogram-list"></div>
+      </div>
+      <div class="sidebar-section">
+        <div class="section-title" onclick="app.toggleSection(this)">▼ 时间分类</div>
+        <div class="section-body" id="timeline-list"></div>
+      </div>
+      <div class="sidebar-section">
+        <div class="section-title" onclick="app.toggleSection(this)">▼ 地理位置</div>
+        <div class="section-body" id="geo-list"></div>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div class="toolbar" id="batch-toolbar" style="display:none;">
+        <span id="batch-count">0 张选中</span>
+        <button class="btn" onclick="app.batchTag()">批量打标签</button>
+        <button class="btn btn-danger" onclick="app.batchDelete()">批量删除</button>
+        <button class="btn" onclick="app.clearSelection()">取消</button>
+      </div>
+      <div class="grid" id="image-grid"></div>
+      <div class="pagination" id="pagination"></div>
+    </main>
+
+    <aside class="detail-panel" id="detail-panel">
+      <div class="detail-placeholder">点击图片查看详情</div>
+    </aside>
+  </div>
+
+  <footer class="status-bar">
+    <span id="status-info">就绪</span>
+    <div class="task-progress" id="task-progress" style="display:none;">
+      <span id="task-message"></span>
+      <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+      <span id="task-percent">0%</span>
+      <button class="btn btn-danger btn-sm" onclick="app.cancelTask()">停止</button>
+    </div>
+    <span class="version">v3.1 by ZXTML</span>
+  </footer>
+</div>
+
+<!-- 扫描对话框 -->
+<div class="modal-overlay" id="scan-modal" style="display:none;">
+  <div class="modal">
+    <h3>扫描目录</h3>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <input type="text" id="scan-path" placeholder="输入或选择目录路径" class="modal-input" style="flex:1;">
+      <button class="btn" onclick="app.browseDir()" style="white-space:nowrap;">浏览...</button>
+    </div>
+    <div id="dir-browser" style="display:none;max-height:200px;overflow-y:auto;border:1px solid #ddd;border-radius:4px;margin:8px 0;padding:8px;"></div>
+    <label><input type="checkbox" id="scan-incremental" checked> 增量扫描</label>
+    <div class="modal-buttons">
+      <button class="btn" onclick="app.closeModal('scan-modal')">取消</button>
+      <button class="btn btn-primary" onclick="app.startScan()">开始扫描</button>
+    </div>
+  </div>
+</div>
+
+<!-- 标签编辑对话框 -->
+<div class="modal-overlay" id="tag-modal" style="display:none;">
+  <div class="modal">
+    <h3>编辑标签</h3>
+    <div id="tag-checkboxes" class="tag-list"></div>
+    <input type="text" id="new-tag-name" placeholder="新建标签..." class="modal-input">
+    <div class="modal-buttons">
+      <button class="btn" onclick="app.closeModal('tag-modal')">取消</button>
+      <button class="btn btn-primary" onclick="app.saveTags()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 地理位置设置对话框 -->
+<div class="modal-overlay" id="geo-modal" style="display:none;">
+  <div class="modal">
+    <h3>设置地理位置</h3>
+    <input type="text" id="geo-search" placeholder="输入地名搜索（如 北京市）" class="modal-input">
+    <div id="geo-result" style="margin:8px 0;font-size:13px;color:#666"></div>
+    <div class="modal-buttons">
+      <button class="btn" onclick="app.closeModal('geo-modal')">取消</button>
+      <button class="btn btn-primary" onclick="app.searchGeo()">搜索</button>
+      <button class="btn btn-primary" onclick="app.saveGeo()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 展示图对话框 -->
+<div class="modal-overlay" id="showcase-modal" style="display:none;">
+  <div class="modal modal-lg">
+    <h3>生成展示图</h3>
+    <div class="form-row"><label>模式:</label><select id="sc-mode"><option value="bottom">底部信息条</option><option value="overlay">文字覆盖</option></select></div>
+    <div class="form-row"><label>画布比例:</label><select id="sc-aspect"></select></div>
+    <div class="form-row"><label>分辨率:</label><select id="sc-resolution"></select></div>
+    <div class="form-row"><label>背景色:</label><input type="text" id="sc-bg-color" value="#f5f0e6"></div>
+    <div class="modal-buttons">
+      <button class="btn" onclick="app.closeModal('showcase-modal')">取消</button>
+      <button class="btn btn-primary" onclick="app.generateShowcase()">生成</button>
+    </div>
+  </div>
+</div>
+
+<!-- 地图对话框 -->
+<div class="modal-overlay" id="map-modal" style="display:none;">
+  <div class="modal modal-lg" style="width:90vw;height:80vh">
+    <h3>地图视图</h3>
+    <iframe id="map-iframe" style="width:100%;height:calc(100% - 60px);border:none;border-radius:8px"></iframe>
+    <div class="modal-buttons">
+      <button class="btn" onclick="app.closeModal('map-modal')">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 信息对话框（用于分类状态、设置等） -->
+<div class="modal-overlay" id="info-modal" style="display:none;">
+  <div class="modal">
+    <h3 id="info-title">信息</h3>
+    <div id="info-content" style="white-space:pre-wrap;font-size:13px;line-height:1.6"></div>
+    <div class="modal-buttons">
+      <button class="btn btn-primary" onclick="app.closeModal('info-modal')">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- 重复照片对话框 -->
+<div class="modal-overlay" id="duplicates-modal" style="display:none;">
+  <div class="modal modal-lg" style="max-height:85vh;">
+    <h3>重复照片检测</h3>
+    <div id="duplicates-content" style="overflow-y:auto;max-height:calc(85vh - 120px);"></div>
+    <div class="modal-buttons">
+      <button class="btn" onclick="app.closeModal('duplicates-modal')">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 未链接图片处理对话框 -->
+<div class="modal-overlay" id="missing-modal" style="display:none;">
+  <div class="modal modal-lg" style="max-height:85vh;">
+    <h3>未链接图片处理</h3>
+    <div id="missing-content" style="overflow-y:auto;max-height:calc(85vh - 160px);"></div>
+    <div class="modal-buttons" style="flex-wrap:wrap;gap:6px;">
+      <button class="btn btn-danger" onclick="app.deleteAllMissingIndex()">全部删除索引</button>
+      <button class="btn btn-primary" onclick="app.relinkMissing()">选择文件夹重新扫描</button>
+      <button class="btn" onclick="app.closeModal('missing-modal')">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/thumb_range_manager.js"></script>
+<script src="/static/js/app.js"></script>
+</body>
+</html>

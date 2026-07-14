@@ -1,0 +1,159 @@
+%% PhotoManager 缩略图内存优化 — 时序图
+
+%% ── 4.1 GUI 滚动加载/卸载缩略图 ──
+sequenceDiagram
+    participant User as 用户
+    participant ListView as QListView
+    participant Grid as ThumbnailGrid
+    participant Model as ImageModel
+    participant Loader as ThumbnailAsyncLoader
+    participant Gen as ThumbnailGenerator
+    participant Delegate as ThumbnailDelegate
+
+    Note over User,Delegate: ── 初始加载 ──
+    User->>Grid: load_images(records)
+    Grid->>Model: set_records(records)
+    Model->>Model: beginResetModel() / endResetModel()
+    Grid->>Grid: _on_scroll_changed()
+
+    Note over Grid,Model: ── 计算可见范围 ──
+    Grid->>ListView: 获取可见行范围
+    ListView-->>Grid: [first_row, last_row]
+    Grid->>Model: update_visible_range(first_row, last_row)
+    Model->>Model: 扩展缓冲: first -= 20*cols, last += 20*cols
+
+    loop 对范围内每个 row
+        Model->>Model: _pixmap_cache[row] 未命中?
+        Model->>Gen: cache.get(file_hash)
+        alt 缓存命中
+            Gen-->>Model: cache_path
+            Model->>Model: QPixmap(cache_path) → _pixmap_cache[row]
+            Model->>Delegate: dataChanged(row) 通知重绘
+        else 缓存未命中
+            Model->>Model: _pending_rows.add(row)
+            Model->>Loader: submit([(file_hash, path)], [row])
+        end
+    end
+
+    Note over Model,Delegate: ── 异步加载完成 ──
+    Loader->>Loader: run() — 后台生成缩略图
+    Loader->>Model: thumbnail_ready(row, cache_path)
+    Model->>Model: _pending_rows.discard(row)
+    Model->>Model: row 仍在缓冲范围内?
+    alt 是
+        Model->>Model: QPixmap(cache_path) → _pixmap_cache[row]
+        Model->>Delegate: dataChanged(row) → paint() 绘制缩略图
+    else 否（用户已滚走）
+        Model-->>Loader: 丢弃，不加載
+    end
+
+    Note over User,Delegate: ── 用户滚动 ──
+    User->>ListView: 滚动鼠标滚轮
+    ListView->>Grid: scrollBar.valueChanged
+    Grid->>Model: update_visible_range(new_first, new_last)
+
+    Note over Model: 卸载范围外缩略图
+    loop 对超出缓冲范围的 row
+        Model->>Model: del _pixmap_cache[row] (QPixmap 被 GC)
+        Model->>Delegate: dataChanged(row) → paint() 绘制占位图
+    end
+
+    Note over Model: 加载新进入范围的缩略图
+    loop 对新进入缓冲范围的 row
+        Model->>Loader: submit([(file_hash, path)], [row])
+    end
+
+%% ── 4.2 GUI 点击选中 + 右键菜单 ──
+sequenceDiagram
+    participant User as 用户
+    participant ListView as QListView
+    participant Delegate as ThumbnailDelegate
+    participant Grid as ThumbnailGrid
+    participant Model as ImageModel
+    participant MainWindow as MainWindow
+
+    Note over User,MainWindow: ── 单击选中 ──
+    User->>ListView: 左键点击单元格
+    ListView->>Delegate: editorEvent(MouseButtonPress)
+    Delegate->>Grid: _on_index_clicked(model_index)
+    Grid->>Model: data(index, ImageRole) → ImageRecord
+    Model-->>Grid: ImageRecord(id=42)
+
+    Grid->>Grid: 处理 Ctrl/Shift 修饰键
+    alt 普通点击
+        Grid->>Model: set_selected({42})
+    else Ctrl 多选
+        Grid->>Grid: toggle 42 in _selected_ids
+        Grid->>Model: set_selected(updated_ids)
+    end
+
+    Model->>Delegate: dataChanged → 重绘选中边框
+    Grid->>MainWindow: image_selected.emit(42)
+    MainWindow->>MainWindow: _on_image_selected(42) → 加载详情
+
+    Note over User,MainWindow: ── 右键菜单 ──
+    User->>ListView: 右键点击单元格
+    ListView->>Grid: customContextMenuRequested(pos)
+    Grid->>Grid: _on_context_menu(pos)
+    Grid->>Model: 获取选中图片列表
+    Model-->>Grid: selected_ids = {42, 43, 44}
+    Grid->>Grid: 构建右键菜单 QMenu
+    Grid->>MainWindow: batch_tag_requested.emit([42, 43, 44])
+    MainWindow->>MainWindow: _on_batch_tag([42, 43, 44])
+
+    Note over User,MainWindow: ── 双击预览 ──
+    User->>ListView: 双击单元格
+    ListView->>Grid: doubleClicked(index)
+    Grid->>Model: data(index, ImageRole) → ImageRecord
+    Model-->>Grid: ImageRecord(path="/photos/test.jpg")
+    Grid->>MainWindow: image_double_clicked.emit("/photos/test.jpg")
+    MainWindow->>MainWindow: _on_image_double_clicked(path) → 打开预览
+
+%% ── 4.3 WebUI 翻页预加载/清理 ──
+sequenceDiagram
+    participant User as 用户
+    participant App as app.js
+    participant TRM as ThumbRangeManager
+    participant Browser as 浏览器
+    participant Server as Flask 后端
+
+    Note over User,Server: ── 初始加载第 1 页 ──
+    User->>App: 打开页面
+    App->>Server: GET /api/v1/images?page=1&page_size=60
+    Server-->>App: {images: [...60张], total: 10000, total_pages: 167}
+    App->>TRM: setTotalPages(167)
+    App->>TRM: registerPage(1, [id1...id60])
+    TRM->>TRM: activeThumbIds = {id1...id60} ∪ {第2,3页 ID}
+    App->>App: renderGrid(images) → 生成 60 个 .thumb-card
+    App->>TRM: preloadAdjacent()
+    TRM->>Browser: new Image().src = thumbUrl(id61)...thumbUrl(id180)
+    Browser->>Server: GET /api/v1/images/61/thumbnail ... /180/thumbnail
+    Server-->>Browser: 返回 JPEG (缓存到浏览器 HTTP 缓存)
+
+    Note over User,Server: ── 用户翻到第 2 页 ──
+    User->>App: 点击"下一页"
+    App->>Server: GET /api/v1/images?page=2&page_size=60
+    Server-->>App: {images: [...60张]}
+    App->>TRM: onPageChanged(2)
+    TRM->>TRM: currentPage = 2
+    TRM->>TRM: activeThumbIds = 第1,3,4页范围内 ID
+    TRM->>TRM: cleanup()
+    loop 遍历 DOM 中 .thumb-img
+        alt imageId 在 activeThumbIds 中
+            Note over TRM: 保留 src
+        else imageId 不在范围
+            TRM->>Browser: img.src = PLACEHOLDER_GIF (释放解码内存)
+        end
+    end
+    App->>App: renderGrid(images) → 生成第 2 页 60 个 .thumb-card
+    Note over Browser: <img src> 命中 HTTP 缓存，无网络请求，延迟 < 50ms
+    App->>TRM: preloadAdjacent()
+    TRM->>Browser: new Image().src = thumbUrl(id181)...thumbUrl(id240) (预取第3,4页)
+
+    Note over User,Server: ── 用户翻到第 5 页（第 1 页缩略图被清理）──
+    User->>App: 连续翻页到第 5 页
+    App->>TRM: onPageChanged(5)
+    TRM->>TRM: activeThumbIds = 第3,4,6,7页 ID
+    TRM->>TRM: cleanup()
+    Note over TRM: 第 1,2 页的 <img> src 被设为 PLACEHOLDER_GIF
+    Note over Browser: 第 1,2 页缩略图解码内存被释放

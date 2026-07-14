@@ -1,0 +1,60 @@
+# PhotoManager v3.1 依赖声明
+
+# GUI 框架
+PyQt6>=6.6.0
+
+# 图标库 (FontAwesome 图标，用于导航栏和工具栏)
+qtawesome>=1.3.0
+
+# 图像处理
+Pillow>=10.2.0
+opencv-python>=4.9.0
+
+# RAW 文件处理
+rawpy>=0.21.0
+
+# EXIF 元数据提取
+ExifRead>=3.0.0
+
+# 颜色提取
+colorthief>=0.2.1
+
+# HEIC 格式支持 (P1，Linux 需额外安装 libheif)
+pillow-heif>=0.13.0
+
+# 文件系统监控 (P2 可选)
+watchdog>=3.0.0
+
+# Windows 系统缩略图提取 (仅 Windows 需要)
+pywin32 ; sys_platform == "win32"
+
+# Windows Imaging Component (WIC) 缩略图生成 (仅 Windows 需要)
+winrt-Windows.Graphics.Imaging>=2.0 ; sys_platform == "win32"
+winrt-Windows.Storage>=2.0 ; sys_platform == "win32"
+winrt-Windows.Foundation>=2.0 ; sys_platform == "win32"
+
+# Web 服务 (Web 版需要)
+flask>=3.0.0
+waitress>=3.0.0
+
+# 地理位置与地图
+reverse_geocoder>=1.5.1
+PyQt6-WebEngine>=6.6.0
+
+# 自动打标 v3.1 — 五层多模型融合
+# !! 重要：先安装 CPU 版 torch，再安装其他依赖 !!
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+#   pip install -r requirements.txt -i https://mirrors.aliyun.com/pypi/simple/
+#
+# 层2: 目标检测 (YOLOv8)
+ultralytics>=8.0.0
+# 层3: 零样本分类 (CLIP) — 需单独安装: pip install git+https://github.com/openai/CLIP.git
+torch>=2.0.0
+torchvision>=0.9.0
+# 层4: 人脸检测 (MediaPipe)
+mediapipe>=0.10.0
+# 层4: 天文星点提取 (SEP)
+sep>=1.2.0
+
+# v3.1 新增: 诊断工具（段错误堆栈打印）
+# faulthandler 为 Python 标准库，无需额外安装
